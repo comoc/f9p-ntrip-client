@@ -23,6 +23,8 @@ const connDot = document.getElementById("conn-dot");
 const connLabel = document.getElementById("conn-label");
 
 const elements = {
+  heading: document.getElementById("m-heading"),
+  baseline: document.getElementById("m-baseline"),
   lat: document.getElementById("m-lat"),
   lon: document.getElementById("m-lon"),
   alt: document.getElementById("m-alt"),
@@ -32,6 +34,9 @@ const elements = {
   rtcmAge: document.getElementById("m-rtcm-age"),
   ts: document.getElementById("m-ts"),
 };
+
+const compassNeedle = document.getElementById("compass-needle");
+const compassValue = document.getElementById("compass-value");
 
 const STATUS_CLASS = {
   "NO FIX":         "badge badge-nofix",
@@ -71,6 +76,20 @@ function renderState(state) {
   const status = state.status || "NO DATA";
   statusBadge.textContent = status;
   statusBadge.className = STATUS_CLASS[status] || "badge badge-none";
+
+  const hasHeading = state.heading_valid && state.heading !== null && state.heading !== undefined;
+  if (hasHeading) {
+    elements.heading.textContent = `${fmt(state.heading, 1)}°`;
+    compassValue.textContent = `${fmt(state.heading, 1)}°`;
+    compassNeedle.style.transform = `translate(-50%, -100%) rotate(${state.heading}deg)`;
+    compassNeedle.classList.remove("needle-invalid");
+  } else {
+    elements.heading.textContent = "—";
+    compassValue.textContent = "—°";
+    compassNeedle.classList.add("needle-invalid");
+  }
+  elements.baseline.textContent = state.baseline !== null && state.baseline !== undefined
+    ? `${fmt(state.baseline, 2)} m` : "—";
 
   elements.lat.textContent = fmt(state.lat, 8);
   elements.lon.textContent = fmt(state.lon, 8);

@@ -10,6 +10,7 @@ u-blox ZED-F9P をローバーとして動作させる Python クライアント
   - **NTRIPキャスター**: HTTP接続で受信、VRS対応として GGA を定期送信
   - **基準局F9Pのシリアル**: ローカル基準局から直接 RTCM3 を取り込みローバーへ転送
 - RTCM ソース指定がなければローカル受信のみで動作
+- **GNSSコンパス（Moving Base）**: 基準局F9Pを Moving Base として使い、2アンテナ間の方位を算出（`UBX-NAV-RELPOSNED`）。Web UI にコンパス表示、`$GPHDT` を NMEA 転送
 - 切断時の自動再接続
 
 ## システム構成
@@ -170,6 +171,50 @@ python f9p_rtk_rover.py --serial COM8 --baud 230400 ^
 
 `10110` は NMEA 用に広く使われるポート番号。受信側アプリで「NMEA over UDP/TCP」入力として上記ホスト・ポートを指定する。
 
+### 6. GNSSコンパス（Moving Base で方位を取得）
+
+F9P 2台とアンテナ2本を使い、基準局F9Pを **Moving Base** として動作させると、2アンテナ間の方位（heading）が得られる。基準局・ローバーとも移動してよいのが通常RTKとの違いで、車両・船・ロボットの機首方位に使える。位置(RTK)は使わず方位のみを取得する構成。
+
+データ経路は「基準局シリアル直結」（上記3）と同じで、起動コマンドも同じ。方位は `UBX-NAV-RELPOSNED` から取得し、`--web` 指定時はコンパス表示、NMEA転送指定時は `$GPHDT`（真方位）を出力する。
+
+```bash
+python f9p_rtk_rover.py ^
+  --serial COM9 ^
+  --baud 230400 ^
+  --base-serial COM8 ^
+  --base-baud 230400 ^
+  --web ^
+  --nmea-tcp-port 10110
+```
+
+> **注**: `--nmea-sentences` でフィルタする場合、方位を外部転送するには `HDT` を含めること（例: `--nmea-sentences GGA,HDT`）。既定（全センテンス）ならそのまま流れる。
+
+#### u-center 設定（実機で必須・コード外）
+
+Moving Base はアプリ側だけでは成立しない。両F9Pを u-center で以下に設定する。
+
+**基準局F9P（Moving Base 側）** — PC へ繋ぐ UART/USB の出力を ON:
+
+| メッセージ | 用途 |
+|-----------|------|
+| **RTCM 4072.0** | u-blox 独自。**これが無いと Moving Base 不成立**（必須） |
+| RTCM 1077 / 1087 / 1097 / 1127 | GPS / GLONASS / Galileo / BeiDou の観測データ（使う衛星系のみでも可） |
+| RTCM 1230 | GLONASS コードバイアス |
+
+- ※ 通常RTKと異なり **1005（固定基準点座標）は不要**（基準局が動くため）。
+
+**ローバーF9P** — USB 出力を ON:
+
+- **UBX-NAV-RELPOSNED**（方位はここに入る）
+- 既存の GGA も維持（Web地図・NTRIP併用時に必要）
+
+**両機共通:**
+
+- `CFG-RATE` で航法レートを一致させる（例: 両方 8Hz）
+- 2アンテナのベースライン長は **0.5〜1m** 推奨（長いほど高精度）。両アンテナは強固に固定する
+
+設定後、`relPosHeadingValid` が有効になると Web UI のコンパス針が回り、TCP/UDP へ `$GPHDT` が流れる。RTK FIXED（`carrSoln=2`）で方位精度は概ね 0.4°（ベースライン1m時）。
+
 ## オプション
 
 | オプション | 既定値 | 説明 |
@@ -202,6 +247,12 @@ reading GNSS messages...
 [NTRIP] connected
 ICY 200 OK
 RTK FIXED | lat=35.68123600, lon=139.76712500, alt=40.0m, sats=22, hdop=0.6, RTCM=1024 bytes, age=0.2s
+```
+
+Moving Base（GNSSコンパス）利用時は方位も出力される:
+
+```
+HEADING FIXED | hdg=123.4deg, baseline=1.00m
 ```
 
 ## 停止方法

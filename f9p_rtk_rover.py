@@ -27,6 +27,17 @@ def gga_quality_to_status(q) -> str:
     }.get(q, f"UNKNOWN({q})")
 
 
+def build_hdt_sentence(heading: float) -> bytes:
+    """方位[deg]から NMEA HDT センテンスを生成する。 例: $GPHDT,123.4,T*hh"""
+    body = f"GPHDT,{heading:.1f},T"
+
+    checksum = 0
+    for ch in body:
+        checksum ^= ord(ch)
+
+    return f"${body}*{checksum:02X}\r\n".encode("ascii")
+
+
 def build_ntrip_request(
     host: str,
     port: int,
@@ -253,6 +264,9 @@ def main():
         "latest_gga": None,
         "rtcm_bytes": 0,
         "last_rtcm_time": None,
+        "heading": None,
+        "baseline": None,
+        "heading_valid": False,
     }
 
     stop_event = threading.Event()
@@ -362,6 +376,9 @@ def main():
                         "hdop": float(hdop) if hdop is not None else None,
                         "rtcm_bytes": rtcm_bytes if use_rtcm_source else None,
                         "rtcm_age": rtcm_age if use_rtcm_source else None,
+                        "heading": shared.get("heading"),
+                        "baseline": shared.get("baseline"),
+                        "heading_valid": shared.get("heading_valid"),
                         "ts": time.time(),
                     })
 
@@ -394,6 +411,31 @@ def main():
                     f"UBX {ubx_status} | "
                     f"lat={lat}, lon={lon}, hMSL={height}m"
                 )
+
+            elif msg.identity == "NAV-RELPOSNED":
+                heading = getattr(msg, "relPosHeading", None)  # deg
+                length_cm = getattr(msg, "relPosLength", None)
+                baseline = length_cm / 100.0 if length_cm is not None else None
+                heading_valid = getattr(msg, "relPosHeadingValid", 0)
+                gnss_fix_ok = getattr(msg, "gnssFixOK", 0)
+                carr_soln = getattr(msg, "carrSoln", 0)
+
+                shared["heading"] = heading
+                shared["baseline"] = baseline
+                shared["heading_valid"] = bool(heading_valid)
+
+                soln = {0: "NONE", 1: "FLOAT", 2: "FIXED"}.get(carr_soln, "?")
+
+                if heading_valid and gnss_fix_ok and heading is not None:
+                    if nmea_forwarder is not None:
+                        nmea_forwarder.forward(build_hdt_sentence(heading))
+
+                    print(
+                        f"HEADING {soln} | "
+                        f"hdg={heading:.1f}deg, baseline={baseline:.2f}m"
+                    )
+                elif args.verbose:
+                    print(f"HEADING invalid (soln={soln}, fixOK={gnss_fix_ok})")
 
     except KeyboardInterrupt:
         print("stopping...")

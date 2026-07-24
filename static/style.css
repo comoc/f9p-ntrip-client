@@ -52,6 +52,60 @@ html, body {
 .badge-float   { background: #ffedd5; color: #9a3412; }
 .badge-fixed   { background: #d1fae5; color: #065f46; }
 
+#compass {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 16px;
+}
+
+#compass-dial {
+  position: relative;
+  width: 96px;
+  height: 96px;
+  border-radius: 50%;
+  border: 2px solid #d1d5db;
+  background: #f9fafb;
+  flex-shrink: 0;
+}
+
+.compass-label {
+  position: absolute;
+  font-size: 11px;
+  font-weight: 700;
+  color: #6b7280;
+  transform: translate(-50%, -50%);
+}
+
+.compass-n { top: 10px;  left: 50%; color: #ef4444; }
+.compass-s { top: 86px;  left: 50%; }
+.compass-e { top: 50%;   left: 86px; }
+.compass-w { top: 50%;   left: 10px; }
+
+#compass-needle {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 3px;
+  height: 40px;
+  background: linear-gradient(#ef4444 55%, #1f2937 55%);
+  border-radius: 2px;
+  transform-origin: bottom center;
+  transform: translate(-50%, -100%) rotate(0deg);
+  transition: transform 0.2s ease-out;
+}
+
+#compass-needle.needle-invalid {
+  background: #d1d5db;
+}
+
+#compass-value {
+  font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  font-variant-numeric: tabular-nums;
+  font-size: 22px;
+  font-weight: 600;
+}
+
 #metrics {
   display: grid;
   grid-template-columns: 110px 1fr;
